@@ -4,7 +4,7 @@ function migrateSales(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sales (
       id INTEGER PRIMARY KEY,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
       subtotal REAL NOT NULL,
       discount REAL NOT NULL DEFAULT 0,
       total REAL NOT NULL,

@@ -10,7 +10,7 @@ addProduct(db, {
 });
 const v = findByBarcode(db, '6111000000011');
 const stockOf = () => db.prepare('SELECT stock FROM variants WHERE id = ?').get(v.variant_id).stock;
-const today = new Date().toISOString().slice(0, 10);
+const n = new Date(); const today = [n.getFullYear(), String(n.getMonth() + 1).padStart(2, '0'), String(n.getDate()).padStart(2, '0')].join('-');
 
 const r = checkout(db, {
   items: [{ variant_id: v.variant_id, qty: 2, discount: 50 }],

@@ -1,11 +1,5 @@
-const demo = [];
-const mock = {
-  listProducts: async () => demo,
-  addProduct: async (p) => {
-    p.variants.forEach((v) =>
-      demo.push({ variant_id: demo.length + 1, name: p.name, label: v.label, barcode: v.barcode, price: v.price, stock: v.stock })
-    );
-  },
-};
+import { mock } from './mock.js';
 
+// داخل Electron: window.api (من preload.js) — خارجه: بيانات تجريبية للمعاينة
+export const isPreview = !window.api;
 export const api = window.api || mock;

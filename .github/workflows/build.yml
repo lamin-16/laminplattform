@@ -6,16 +6,23 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run dist:win
+      - name: Install
+        run: npm install --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Test
+        run: npm test
+      - name: Build Windows installer
+        run: npm run dist:win
       - uses: actions/upload-artifact@v4
         with:
           name: LaminPlattform-Windows
           path: release/*.exe
+          if-no-files-found: error

@@ -1,71 +1,109 @@
-import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, isPreview } from './api.js';
+import { CURRENCY, makeT } from './i18n.js';
+import Sale from './Sale.jsx';
+import Products from './Products.jsx';
+import Reports from './Reports.jsx';
 
-const th = { padding: 10, textAlign: 'right', borderBottom: '1px solid #334155' };
+function readLang() {
+  try {
+    return localStorage.getItem('lang') === 'fr' ? 'fr' : 'ar';
+  } catch {
+    return 'ar';
+  }
+}
 
 export default function App() {
-  const [rows, setRows] = useState([]);
-  const [error, setError] = useState('');
+  const [lang, setLang] = useState(readLang);
+  const [tab, setTab] = useState('sale');
+  const [low, setLow] = useState([]);
+  const [toast, setToast] = useState(null);
 
-  const load = async () => {
-    try {
-      setRows(await api.listProducts(''));
-    } catch (e) {
-      setError(e.message);
-    }
-  };
+  const t = useMemo(() => makeT(lang), [lang]);
+  const money = useCallback(
+    (n) => {
+      const v = Math.round(Number(n || 0) * 100) / 100;
+      return `${v.toLocaleString(lang === 'ar' ? 'en-US' : 'fr-FR')} ${CURRENCY[lang]}`;
+    },
+    [lang]
+  );
 
   useEffect(() => {
-    load();
-  }, []);
-
-  const addDemo = async () => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     try {
-      const code = String(Date.now());
-      await api.addProduct({
-        name: 'Rouge à lèvres Velvet',
-        category: 'Makeup',
-        brand: 'Maybelline',
-        variants: [{ label: 'Rouge 01', barcode: code, cost: 400, price: 650, stock: 10, min_stock: 3 }],
-      });
-      await load();
-    } catch (e) {
-      setError(e.message);
+      localStorage.setItem('lang', lang);
+    } catch {
+      /* ignore */
     }
-  };
+  }, [lang]);
+
+  const notify = useCallback((msg, kind = 'ok') => setToast({ msg, kind, id: Date.now() }), []);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const id = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const refreshLow = useCallback(async () => {
+    try {
+      setLow(await api.lowStock());
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  useEffect(() => {
+    refreshLow();
+  }, [refreshLow]);
+
+  const errText = useCallback(
+    (e) => {
+      const m = String((e && e.message) || e);
+      if (m.includes('UNIQUE')) return t('err.DUPLICATE_BARCODE');
+      const txt = t('err.' + m);
+      return txt === 'err.' + m ? m : txt;
+    },
+    [t]
+  );
+
+  const ctx = { t, lang, money, currency: CURRENCY[lang], notify, errText, low, refreshLow };
 
   return (
-    <div style={{ padding: 24 }}>
-      <h1 style={{ marginTop: 0 }}>LaminPlattform</h1>
-      <button
-        onClick={addDemo}
-        style={{ padding: '10px 18px', fontSize: 16, borderRadius: 8, border: 0, background: '#e11d74', color: '#fff', cursor: 'pointer' }}
-      >
-        إضافة منتج تجريبي
-      </button>
-      {error && <p style={{ color: '#f87171' }}>{error}</p>}
-      <table style={{ width: '100%', marginTop: 20, borderCollapse: 'collapse' }}>
-        <thead>
-          <tr>
-            <th style={th}>المنتج</th>
-            <th style={th}>النوع</th>
-            <th style={th}>الباركود</th>
-            <th style={th}>السعر</th>
-            <th style={th}>المخزون</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.variant_id}>
-              <td style={th}>{r.name}</td>
-              <td style={th}>{r.label}</td>
-              <td style={th}>{r.barcode}</td>
-              <td style={th}>{r.price}</td>
-              <td style={th}>{r.stock}</td>
-            </tr>
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          Lamin<span>Plattform</span>
+        </div>
+        <nav className="tabs">
+          {['sale', 'products', 'reports'].map((k) => (
+            <button key={k} type="button" className={tab === k ? 'tab on' : 'tab'} onClick={() => setTab(k)}>
+              {t('tab_' + k)}
+              {k === 'products' && low.length > 0 && <b className="badge">{low.length}</b>}
+            </button>
           ))}
-        </tbody>
-      </table>
+        </nav>
+        {isPreview && <span className="preview">{t('preview')}</span>}
+        <button type="button" className="lang" onClick={() => setLang(lang === 'ar' ? 'fr' : 'ar')}>
+          {lang === 'ar' ? 'Français' : 'العربية'}
+        </button>
+      </header>
+      <main>
+        <div className="pane" hidden={tab !== 'sale'}>
+          <Sale ctx={ctx} active={tab === 'sale'} />
+        </div>
+        <div className="pane" hidden={tab !== 'products'}>
+          <Products ctx={ctx} active={tab === 'products'} />
+        </div>
+        <div className="pane" hidden={tab !== 'reports'}>
+          <Reports ctx={ctx} active={tab === 'reports'} />
+        </div>
+      </main>
+      {toast && (
+        <div key={toast.id} className={'toast ' + toast.kind}>
+          {toast.msg}
+        </div>
+      )}
     </div>
   );
 }

@@ -4,11 +4,13 @@
   "description": "LaminPlattform - POS for cosmetics",
   "main": "electron/main.js",
   "scripts": {
-    "test": "npm run test:db && npm run test:sales",
+    "test": "npm run test:db && npm run test:sales && npm run test:queries",
     "test:db": "node scripts/test-db.js",
     "test:sales": "node scripts/test-sales.js",
     "build:ui": "vite build",
-    "dist:win": "vite build && electron-builder --win --publish never"
+    "dist:win": "vite build && electron-builder --win --publish never",
+    "dev": "vite",
+    "test:queries": "node scripts/test-queries.js"
   },
   "keywords": [],
   "type": "commonjs",
@@ -51,7 +53,9 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "LaminPlattform-Setup-${version}.exe",
+      "shortcutName": "LaminPlattform"
     }
   }
 }
