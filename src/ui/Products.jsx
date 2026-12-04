@@ -4,17 +4,166 @@ import { api } from './api.js';
 const emptyVariant = () => ({ label: '', barcode: '', cost: '', price: '', stock: '', min_stock: '' });
 const emptyForm = () => ({ name: '', brand: '', category: '', variants: [emptyVariant()] });
 
+// Enter ينقل إلى الحقل التالي، وعند آخر حقل ينفّذ onLast (مفيد مع قارئ الباركود)
+function enterNext(onLast) {
+  return (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const els = Array.from(e.currentTarget.querySelectorAll('input'));
+    const i = els.indexOf(e.target);
+    if (i >= 0 && i < els.length - 1) els[i + 1].focus();
+    else if (onLast) onLast();
+  };
+}
+
+// نافذة تعديل منتج / نسخة، أو إضافة نسخة جديدة لمنتج موجود
+function EditModal({ ctx, state, onClose, onDone }) {
+  const { t, notify, errText } = ctx;
+  const r = state.row;
+  const isNew = state.mode === 'variant';
+  const [f, setF] = useState({
+    name: r.name || '',
+    brand: r.brand || '',
+    category: r.category || '',
+    label: isNew ? '' : r.label || '',
+    barcode: isNew ? '' : r.barcode || '',
+    cost: String(r.cost ?? ''),
+    price: String(r.price ?? ''),
+    stock: '',
+    min_stock: String(r.min_stock ?? ''),
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const num = (v) => (v === '' ? 0 : Number(v));
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      if (isNew) {
+        await api.addVariant({
+          product_id: r.product_id, label: f.label, barcode: f.barcode,
+          cost: num(f.cost), price: num(f.price), stock: num(f.stock), min_stock: num(f.min_stock),
+        });
+      } else {
+        await api.updateItem({
+          product_id: r.product_id, variant_id: r.variant_id,
+          name: f.name, brand: f.brand, category: f.category,
+          label: f.label, barcode: f.barcode, cost: num(f.cost), price: num(f.price), min_stock: num(f.min_stock),
+        });
+      }
+      notify(t('saved'));
+      onDone();
+    } catch (e) {
+      notify(errText(e), 'err');
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm(t('confirm_delete'))) return;
+    try {
+      await api.archiveVariant(r.variant_id);
+      notify(t('deleted_ok'));
+      onDone();
+    } catch (e) {
+      notify(errText(e), 'err');
+    }
+  };
+
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" onKeyDown={enterNext(save)}>
+        <h3>{isNew ? `${t('new_variant_title')} — ${r.name}` : t('edit_title')}</h3>
+        {!isNew && (
+          <div className="grid3">
+            <label className="field">
+              <span>{t('name')}</span>
+              <input autoFocus value={f.name} onChange={(e) => set('name', e.target.value)} />
+            </label>
+            <label className="field">
+              <span>{t('brand')}</span>
+              <input value={f.brand} onChange={(e) => set('brand', e.target.value)} />
+            </label>
+            <label className="field">
+              <span>{t('category')}</span>
+              <input value={f.category} onChange={(e) => set('category', e.target.value)} />
+            </label>
+          </div>
+        )}
+        <div className="grid3">
+          <label className="field">
+            <span>{t('variant_label')}</span>
+            <input autoFocus={isNew} value={f.label} onChange={(e) => set('label', e.target.value)} />
+          </label>
+          <label className="field">
+            <span>{t('barcode')}</span>
+            <input value={f.barcode} onChange={(e) => set('barcode', e.target.value)} />
+          </label>
+          <label className="field">
+            <span>{t('cost')}</span>
+            <input type="number" min="0" value={f.cost} onChange={(e) => set('cost', e.target.value)} />
+          </label>
+          <label className="field">
+            <span>{t('price')}</span>
+            <input type="number" min="0" value={f.price} onChange={(e) => set('price', e.target.value)} />
+          </label>
+          {isNew && (
+            <label className="field">
+              <span>{t('stock')}</span>
+              <input type="number" min="0" value={f.stock} onChange={(e) => set('stock', e.target.value)} />
+            </label>
+          )}
+          <label className="field">
+            <span>{t('min_stock')}</span>
+            <input type="number" min="0" value={f.min_stock} onChange={(e) => set('min_stock', e.target.value)} />
+          </label>
+        </div>
+        <div className="btns spread">
+          {!isNew ? (
+            <button type="button" className="danger" onClick={remove}>
+              {t('delete')}
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="btns">
+            <button type="button" className="ghost" onClick={onClose}>
+              {t('cancel')}
+            </button>
+            <button type="button" className="pay small" disabled={busy} onClick={save}>
+              {t('save')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Products({ ctx, active }) {
   const { t, money, notify, errText, low, refreshLow } = ctx;
   const [rows, setRows] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState('');
   const [adj, setAdj] = useState({});
   const [form, setForm] = useState(emptyForm);
+  const [showAdd, setShowAdd] = useState(false);
+  const [edit, setEdit] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setRows(await api.inventory(search));
+      setLoaded(true);
     } catch (e) {
       notify(errText(e), 'err');
     }
@@ -26,6 +175,11 @@ export default function Products({ ctx, active }) {
     return () => clearTimeout(id);
   }, [active, load]);
 
+  // أول مرة والقائمة فارغة: افتح نموذج الإضافة مباشرة
+  useEffect(() => {
+    if (loaded && rows.length === 0 && search === '') setShowAdd(true);
+  }, [loaded, rows.length, search]);
+
   const brands = useMemo(() => [...new Set(rows.map((r) => r.brand).filter(Boolean))], [rows]);
   const categories = useMemo(() => [...new Set(rows.map((r) => r.category).filter(Boolean))], [rows]);
 
@@ -35,15 +189,6 @@ export default function Products({ ctx, active }) {
   const addVar = () => setForm((f) => ({ ...f, variants: [...f.variants, emptyVariant()] }));
   const delVar = (i) =>
     setForm((f) => ({ ...f, variants: f.variants.length > 1 ? f.variants.filter((_, j) => j !== i) : f.variants }));
-
-  // Enter ينقل إلى الحقل التالي (مفيد مع قارئ الباركود)
-  const onFormKey = (e) => {
-    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
-    e.preventDefault();
-    const els = Array.from(e.currentTarget.querySelectorAll('input'));
-    const i = els.indexOf(e.target);
-    if (i >= 0 && i < els.length - 1) els[i + 1].focus();
-  };
 
   const save = async () => {
     const name = form.name.trim();
@@ -100,6 +245,13 @@ export default function Products({ ctx, active }) {
     }
   };
 
+  const closeEdit = useCallback(() => setEdit(null), []);
+  const doneEdit = async () => {
+    setEdit(null);
+    await load();
+    refreshLow();
+  };
+
   return (
     <div className="products">
       {low.length > 0 && (
@@ -115,9 +267,9 @@ export default function Products({ ctx, active }) {
         </div>
       )}
 
-      <details className="card">
+      <details className="card" open={showAdd} onToggle={(e) => setShowAdd(e.currentTarget.open)}>
         <summary>{t('add_product')}</summary>
-        <div className="addform" onKeyDown={onFormKey}>
+        <div className="addform" onKeyDown={enterNext(null)}>
           <div className="grid3">
             <label className="field">
               <span>{t('name')}</span>
@@ -173,25 +325,25 @@ export default function Products({ ctx, active }) {
         <input className="searchfield" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('search_ph')} />
       </div>
       <div className="tablewrap">
-        <table className="grid">
+        <table className="grid inv">
           <thead>
             <tr>
               <th>{t('product')}</th>
-              <th>{t('brand')}</th>
-              <th>{t('category')}</th>
+              <th>{t('brand_category')}</th>
               <th>{t('barcode')}</th>
               <th>{t('cost')}</th>
               <th>{t('price')}</th>
               <th>{t('stock')}</th>
               <th>{t('min_stock')}</th>
               <th>{t('adjust')}</th>
+              <th>{t('actions')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
                 <td colSpan="9" className="empty">
-                  {t('no_items')}
+                  {search ? t('no_items') : t('products_empty')}
                 </td>
               </tr>
             )}
@@ -200,12 +352,14 @@ export default function Products({ ctx, active }) {
                 <td>
                   <b>{r.name}</b> <span className="mute">{r.label}</span>
                 </td>
-                <td>{r.brand || '—'}</td>
-                <td>{r.category || '—'}</td>
+                <td>
+                  {r.brand || '—'}
+                  <div className="mute small">{r.category || '—'}</div>
+                </td>
                 <td className="mono">{r.barcode || '—'}</td>
                 <td>{money(r.cost)}</td>
                 <td>{money(r.price)}</td>
-                <td>
+                <td className="stockcell">
                   <b>{r.stock}</b>
                 </td>
                 <td>{r.min_stock}</td>
@@ -226,11 +380,23 @@ export default function Products({ ctx, active }) {
                     </button>
                   </div>
                 </td>
+                <td>
+                  <div className="rowbtns">
+                    <button type="button" onClick={() => setEdit({ mode: 'edit', row: r })}>
+                      {t('edit')}
+                    </button>
+                    <button type="button" onClick={() => setEdit({ mode: 'variant', row: r })}>
+                      {t('new_variant')}
+                    </button>
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {edit && <EditModal ctx={ctx} state={edit} onClose={closeEdit} onDone={doneEdit} />}
     </div>
   );
 }

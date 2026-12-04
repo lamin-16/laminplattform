@@ -4,7 +4,7 @@ import { api } from './api.js';
 const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export default function Sale({ ctx, active }) {
-  const { t, lang, money, currency, notify, errText, refreshLow } = ctx;
+  const { t, lang, money, currency, notify, errText, refreshLow, settings } = ctx;
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [cart, setCart] = useState([]);
@@ -279,6 +279,7 @@ export default function Sale({ ctx, active }) {
             </tbody>
           </table>
         </div>
+        <div className="hint">{t('hint_keys')}</div>
       </section>
 
       <aside className="sale-right">
@@ -381,7 +382,9 @@ export default function Sale({ ctx, active }) {
 
       {last && (
         <div className="receipt">
-          <h3>LaminPlattform</h3>
+          <h3>{settings.store_name || 'LaminPlattform'}</h3>
+          {settings.store_phone && <p className="center">{settings.store_phone}</p>}
+          {settings.store_address && <p className="center">{settings.store_address}</p>}
           <p>
             {t('receipt_no')} {last.sale_id} — {last.at.toLocaleString(lang === 'ar' ? 'en-GB' : 'fr-FR')}
           </p>
@@ -424,7 +427,7 @@ export default function Sale({ ctx, active }) {
               </p>
             </>
           )}
-          <p className="center">{t('thanks')}</p>
+          <p className="center">{settings.receipt_footer || t('thanks')}</p>
         </div>
       )}
     </div>

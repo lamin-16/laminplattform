@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, isPreview } from './api.js';
+import { api } from './api.js';
 import { CURRENCY, makeT } from './i18n.js';
 import Sale from './Sale.jsx';
 import Products from './Products.jsx';
 import Reports from './Reports.jsx';
+import Settings from './Settings.jsx';
+
+const TABS = ['sale', 'products', 'reports', 'settings'];
+const NO_SETTINGS = { store_name: '', store_phone: '', store_address: '', receipt_footer: '' };
 
 function readLang() {
   try {
@@ -18,6 +22,8 @@ export default function App() {
   const [tab, setTab] = useState('sale');
   const [low, setLow] = useState([]);
   const [toast, setToast] = useState(null);
+  const [settings, setSettings] = useState(NO_SETTINGS);
+  const [info, setInfo] = useState(null);
 
   const t = useMemo(() => makeT(lang), [lang]);
   const money = useCallback(
@@ -53,9 +59,25 @@ export default function App() {
       /* ignore */
     }
   }, []);
+  const reloadSettings = useCallback(async () => {
+    try {
+      setSettings(await api.getSettings());
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const reloadInfo = useCallback(async () => {
+    try {
+      setInfo(await api.appInfo());
+    } catch {
+      /* ignore */
+    }
+  }, []);
   useEffect(() => {
     refreshLow();
-  }, [refreshLow]);
+    reloadSettings();
+    reloadInfo();
+  }, [refreshLow, reloadSettings, reloadInfo]);
 
   const errText = useCallback(
     (e) => {
@@ -67,7 +89,10 @@ export default function App() {
     [t]
   );
 
-  const ctx = { t, lang, money, currency: CURRENCY[lang], notify, errText, low, refreshLow };
+  const ctx = {
+    t, lang, money, currency: CURRENCY[lang], notify, errText,
+    low, refreshLow, settings, reloadSettings, info, reloadInfo,
+  };
 
   return (
     <div className="app">
@@ -76,18 +101,18 @@ export default function App() {
           Lamin<span>Plattform</span>
         </div>
         <nav className="tabs">
-          {['sale', 'products', 'reports'].map((k) => (
+          {TABS.map((k) => (
             <button key={k} type="button" className={tab === k ? 'tab on' : 'tab'} onClick={() => setTab(k)}>
               {t('tab_' + k)}
               {k === 'products' && low.length > 0 && <b className="badge">{low.length}</b>}
             </button>
           ))}
         </nav>
-        {isPreview && <span className="preview">{t('preview')}</span>}
         <button type="button" className="lang" onClick={() => setLang(lang === 'ar' ? 'fr' : 'ar')}>
           {lang === 'ar' ? 'Français' : 'العربية'}
         </button>
       </header>
+
       <main>
         <div className="pane" hidden={tab !== 'sale'}>
           <Sale ctx={ctx} active={tab === 'sale'} />
@@ -98,7 +123,20 @@ export default function App() {
         <div className="pane" hidden={tab !== 'reports'}>
           <Reports ctx={ctx} active={tab === 'reports'} />
         </div>
+        <div className="pane" hidden={tab !== 'settings'}>
+          <Settings ctx={ctx} active={tab === 'settings'} />
+        </div>
       </main>
+
+      <footer className="footer">
+        <div className="seal" title="LaminPlattform">
+          <span className="seal-in">
+            Copyright © {new Date().getFullYear()} lamin-16
+            {info && info.version ? ` · v${info.version}` : ''}
+          </span>
+        </div>
+      </footer>
+
       {toast && (
         <div key={toast.id} className={'toast ' + toast.kind}>
           {toast.msg}

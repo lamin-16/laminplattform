@@ -41,7 +41,8 @@ function migrate(db) {
     );
   `);
   require('./sales').migrateSales(db);
-  db.pragma('user_version = 2');
+  require('./queries').migrateExtra(db);
+  db.pragma('user_version = 3');
 }
 
 function open(file) {
